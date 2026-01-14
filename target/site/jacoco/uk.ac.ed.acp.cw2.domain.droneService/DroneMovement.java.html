@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DroneMovement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">IlpTutorial1</a> &gt; <a href="index.source.html" class="el_package">uk.ac.ed.acp.cw2.domain.droneService</a> &gt; <span class="el_source">DroneMovement.java</span></div><h1>DroneMovement.java</h1><pre class="source lang-java linenums">package uk.ac.ed.acp.cw2.domain.droneService;
+
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.paukov.combinatorics3.Generator;
+import org.springframework.stereotype.Service;
+import uk.ac.ed.acp.cw2.domain.DroneRepository;
+import uk.ac.ed.acp.cw2.domain.records.MedDispatchRec;
+import uk.ac.ed.acp.cw2.domain.records.Position;
+import uk.ac.ed.acp.cw2.domain.records.pathAlgorithmRecords.CalcDeliveryPathResponse;
+import uk.ac.ed.acp.cw2.domain.records.pathAlgorithmRecords.DeliveryPath;
+import uk.ac.ed.acp.cw2.domain.records.pathAlgorithmRecords.DronePath;
+import uk.ac.ed.acp.cw2.domain.records.requirements;
+import uk.ac.ed.acp.cw2.web.outbound.IlpClient;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesEndpoint.Drone;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesForServicePointsEndpoint.DronesForServicePoints;
+import uk.ac.ed.acp.cw2.web.outbound.records.RestrictedAreasEndpoint.RestrictedArea;
+import uk.ac.ed.acp.cw2.web.outbound.records.ServicePointsEndpoint.ServicePoints;
+
+@Service
+public class DroneMovement {
+
+    private final DroneService droneService;
+    private final IlpClient ilpClient;
+    private final DroneRepository droneRepository;
+
+<span class="fc" id="L27">    private List&lt;Drone&gt; drones = List.of();</span>
+<span class="fc" id="L28">    private List&lt;ServicePoints&gt; servicePoints = List.of();</span>
+<span class="fc" id="L29">    public List&lt;DronesForServicePoints&gt; dronesForServicePoints = List.of();</span>
+    private AStarPathfinder aStarPathfinder;
+
+<span class="fc" id="L32">    private final Map&lt;String, List&lt;Position&gt;&gt; cachedPaths = new HashMap&lt;&gt;();</span>
+
+    public DroneMovement(
+<span class="fc" id="L35">            DroneRepository droneRepository, IlpClient ilpClient, DroneService droneService) {</span>
+<span class="fc" id="L36">        this.droneRepository = droneRepository;</span>
+<span class="fc" id="L37">        this.ilpClient = ilpClient;</span>
+<span class="fc" id="L38">        this.droneService = droneService;</span>
+<span class="fc" id="L39">    }</span>
+
+    public CalcDeliveryPathResponse calcDeliveryPath(List&lt;MedDispatchRec&gt; dispatches) {
+<span class="fc" id="L42">        this.dronesForServicePoints = ilpClient.fetchDronesForServicePoints();</span>
+<span class="fc" id="L43">        this.drones = ilpClient.fetchDrones();</span>
+<span class="fc" id="L44">        this.servicePoints = ilpClient.fetchServicePoints();</span>
+<span class="fc" id="L45">        List&lt;RestrictedArea&gt; noFlyZones = ilpClient.fetchRestrictedAreas();</span>
+<span class="fc" id="L46">        this.aStarPathfinder = new AStarPathfinder(ilpClient, droneRepository, noFlyZones);</span>
+<span class="fc" id="L47">        cachedPaths.clear();</span>
+
+<span class="fc" id="L49">        List&lt;MedDispatchRec&gt; deliveriesRemaining = new ArrayList&lt;&gt;(dispatches);</span>
+<span class="fc" id="L50">        List&lt;DronePath&gt; dronePaths = new ArrayList&lt;&gt;();</span>
+
+<span class="fc" id="L52">        List&lt;List&lt;MedDispatchRec&gt;&gt; combos = allCombinationsDescendingLib(dispatches);</span>
+
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        while (!deliveriesRemaining.isEmpty()) {</span>
+<span class="fc" id="L55">            boolean assignedSomethingThisRound = false;</span>
+<span class="fc" id="L56">            int sizeBefore = deliveriesRemaining.size();</span>
+
+<span class="fc bfc" id="L58" title="All 2 branches covered.">            for (List&lt;MedDispatchRec&gt; combo : combos) {</span>
+<span class="pc bpc" id="L59" title="1 of 4 branches missed.">                if (combo.isEmpty() || !new HashSet&lt;&gt;(deliveriesRemaining).containsAll(combo)) continue;</span>
+
+<span class="fc" id="L61">                boolean assignedThisCombo = tryAssignCombo(combo, deliveriesRemaining, dronePaths);</span>
+
+<span class="fc bfc" id="L63" title="All 2 branches covered.">                if (assignedThisCombo) {</span>
+<span class="fc" id="L64">                    assignedSomethingThisRound = true;</span>
+<span class="fc" id="L65">                    break;</span>
+                }
+<span class="fc" id="L67">            }</span>
+
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">            if (!assignedSomethingThisRound || deliveriesRemaining.size() == sizeBefore) {</span>
+<span class="nc" id="L70">                break;</span>
+            }
+<span class="fc" id="L72">        }</span>
+
+<span class="fc" id="L74">        return buildCalcDeliveryPathResponse(dronePaths);</span>
+    }
+
+    private List&lt;Position&gt; getCachedOrComputePath(Position from, Position to) {
+<span class="fc" id="L78">        String key = from.lng() + &quot;,&quot; + from.lat() + &quot;-&gt;&quot; + to.lng() + &quot;,&quot; + to.lat();</span>
+
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">        if (cachedPaths.containsKey(key)) {</span>
+<span class="nc" id="L81">            return cachedPaths.get(key);</span>
+        }
+
+<span class="fc" id="L84">        List&lt;Position&gt; path = aStarPathfinder.findPath(from, to);</span>
+
+<span class="fc" id="L86">        cachedPaths.put(key, path);</span>
+<span class="fc" id="L87">        return path;</span>
+    }
+
+    private static &lt;T&gt; List&lt;List&lt;T&gt;&gt; allCombinationsDescendingLib(List&lt;T&gt; list) {
+<span class="fc" id="L91">        List&lt;List&lt;T&gt;&gt; result = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        for (int k = 0; k &lt;= list.size(); k++) {</span>
+<span class="fc" id="L93">            result.addAll(Generator.combination(list).simple(k).stream().toList());</span>
+        }
+<span class="fc" id="L95">        result.sort((a, b) -&gt; Integer.compare(b.size(), a.size()));</span>
+<span class="fc" id="L96">        return result;</span>
+    }
+
+    private CalcDeliveryPathResponse buildCalcDeliveryPathResponse(List&lt;DronePath&gt; dronePaths) {
+<span class="fc" id="L100">        int totalMoves = 0;</span>
+<span class="fc" id="L101">        double totalCost = 0.0;</span>
+
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        for (DronePath dp : dronePaths) {</span>
+<span class="fc" id="L104">            String droneId = dp.droneId();</span>
+<span class="fc" id="L105">            Drone drone = droneService.getDroneWithID(droneId);</span>
+<span class="fc" id="L106">            var cap = drone.capability();</span>
+
+<span class="fc" id="L108">            int movesForDrone = dp.deliveries().stream().mapToInt(d -&gt; d.flightPath().size() - 1).sum();</span>
+<span class="fc" id="L109">            totalMoves += movesForDrone;</span>
+
+<span class="fc" id="L111">            double costForThisDrone =</span>
+<span class="fc" id="L112">                    cap.costInitial() + cap.costFinal() + movesForDrone * cap.costPerMove();</span>
+<span class="fc" id="L113">            totalCost += costForThisDrone;</span>
+<span class="fc" id="L114">        }</span>
+<span class="fc" id="L115">        return new CalcDeliveryPathResponse(totalCost, totalMoves, dronePaths);</span>
+    }
+
+    private boolean tryAssignCombo(
+            List&lt;MedDispatchRec&gt; combo,
+            List&lt;MedDispatchRec&gt; deliveriesRemaining,
+            List&lt;DronePath&gt; dronePaths) {
+
+<span class="fc" id="L123">        List&lt;Double&gt; maxCosts =</span>
+<span class="fc" id="L124">                combo.stream().map(MedDispatchRec::requirements).map(requirements::maxCost).toList();</span>
+
+<span class="pc bpc" id="L126" title="2 of 4 branches missed.">        if (servicePoints == null || servicePoints.isEmpty()) return false;</span>
+
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        for (ServicePoints sp : servicePoints) {</span>
+<span class="fc" id="L129">            DronePath assignment = tryAssignCombinationFromServicePoint(combo, sp, maxCosts);</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">            if (assignment != null) {</span>
+<span class="fc" id="L131">                deliveriesRemaining.removeIf(rem -&gt; combo.stream().anyMatch(p -&gt; p.id().equals(rem.id())));</span>
+<span class="fc" id="L132">                dronePaths.add(assignment);</span>
+<span class="fc" id="L133">                return true;</span>
+            }
+<span class="fc" id="L135">        }</span>
+
+<span class="fc" id="L137">        return false;</span>
+    }
+
+    private DronePath tryAssignCombinationFromServicePoint(
+            List&lt;MedDispatchRec&gt; combination, ServicePoints sp, List&lt;Double&gt; maxCosts) {
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        if (combination.isEmpty()) return null;</span>
+
+<span class="fc" id="L144">        var spaOpt =</span>
+<span class="fc" id="L145">                this.dronesForServicePoints.stream()</span>
+<span class="fc" id="L146">                        .filter(spa -&gt; spa.servicePointId().equals(sp.id()))</span>
+<span class="fc" id="L147">                        .findFirst();</span>
+
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        if (spaOpt.isEmpty()) return null;</span>
+
+<span class="fc" id="L151">        AtomicInteger moves = new AtomicInteger(0);</span>
+<span class="fc" id="L152">        List&lt;DeliveryPath&gt; deliveries = buildAStarDeliveries(combination, sp, moves);</span>
+
+<span class="pc bpc" id="L154" title="3 of 6 branches missed.">        if (deliveries == null || deliveries.isEmpty() || moves.get() == 0) return null;</span>
+
+<span class="fc" id="L156">        List&lt;Drone&gt; candidates =</span>
+<span class="fc" id="L157">                droneService.listAvailableDrones(combination, maxCosts, moves.get(), spaOpt.get());</span>
+
+<span class="pc bpc" id="L159" title="2 of 4 branches missed.">        if (candidates == null || candidates.isEmpty()) return null;</span>
+
+<span class="fc" id="L161">        Drone drone = candidates.getFirst();</span>
+<span class="fc" id="L162">        return new DronePath(drone.id(), deliveries);</span>
+    }
+
+    private List&lt;DeliveryPath&gt; buildAStarDeliveries(
+            List&lt;MedDispatchRec&gt; perm, ServicePoints sp, AtomicInteger movesOut) {
+
+<span class="fc" id="L168">        List&lt;Position&gt; targets = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L169">        targets.add(sp.location());</span>
+<span class="fc" id="L170">        perm.forEach(rec -&gt; targets.add(rec.delivery()));</span>
+<span class="fc" id="L171">        targets.add(sp.location());</span>
+
+<span class="fc" id="L173">        List&lt;DeliveryPath&gt; deliveries = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L174">        int moves = 0;</span>
+
+<span class="fc" id="L176">        Position start = sp.location();</span>
+
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        for (int i = 0; i &lt; targets.size() - 1; i++) {</span>
+<span class="fc" id="L179">            Position target = targets.get(i + 1);</span>
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">            if (start.equals(target)) continue;</span>
+
+<span class="fc" id="L182">            List&lt;Position&gt; path = getCachedOrComputePath(start, target);</span>
+<span class="pc bpc" id="L183" title="2 of 4 branches missed.">            if (path == null || path.isEmpty()) return null;</span>
+
+<span class="fc" id="L185">            List&lt;Position&gt; flightPath = new ArrayList&lt;&gt;(path);</span>
+
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            if (i &lt; perm.size()) {</span>
+<span class="fc" id="L188">                deliveries.add(new DeliveryPath(perm.get(i).id(), flightPath));</span>
+            } else {
+<span class="fc" id="L190">                List&lt;Position&gt; cleaned = new ArrayList&lt;&gt;(path);</span>
+<span class="fc" id="L191">                cleaned.removeLast();</span>
+<span class="fc" id="L192">                deliveries.add(new DeliveryPath(null, cleaned));</span>
+            }
+
+<span class="fc" id="L195">            moves += flightPath.size();</span>
+<span class="fc" id="L196">            start = flightPath.getLast();</span>
+        }
+
+<span class="fc" id="L199">        movesOut.set(moves);</span>
+<span class="fc" id="L200">        return deliveries;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

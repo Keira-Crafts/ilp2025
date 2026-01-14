@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AStarPathfinder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">IlpTutorial1</a> &gt; <a href="index.source.html" class="el_package">uk.ac.ed.acp.cw2.domain.droneService</a> &gt; <span class="el_source">AStarPathfinder.java</span></div><h1>AStarPathfinder.java</h1><pre class="source lang-java linenums">package uk.ac.ed.acp.cw2.domain.droneService;
+
+import java.util.*;
+import uk.ac.ed.acp.cw2.domain.DroneRepository;
+import uk.ac.ed.acp.cw2.domain.records.Position;
+import uk.ac.ed.acp.cw2.domain.records.PositionsPair;
+import uk.ac.ed.acp.cw2.web.outbound.IlpClient;
+import uk.ac.ed.acp.cw2.web.outbound.records.RestrictedAreasEndpoint.RestrictedArea;
+
+public class AStarPathfinder {
+  private DroneService droneService;
+  private final List&lt;RestrictedArea&gt; restrictedAreas;
+
+<span class="fc" id="L14">  private final List&lt;Double&gt; ALLOWED_ANGLES =</span>
+<span class="fc" id="L15">      List.of(</span>
+<span class="fc" id="L16">          0.0, 22.5, 45.0, 67.5, 90.0, 112.5, 135.0, 157.5, 180.0, 202.5, 225.0, 247.5, 270.0,</span>
+<span class="fc" id="L17">          292.5, 315.0, 337.5);</span>
+<span class="fc" id="L18">  private final double STEP_SIZE = 0.00015;</span>
+<span class="fc" id="L19">  private final double DISTANCE_TOLERANCE = 0.00015;</span>
+
+  public AStarPathfinder(
+<span class="fc" id="L22">      IlpClient ilpClient, DroneRepository droneRepository, List&lt;RestrictedArea&gt; restrictedAreas) {</span>
+<span class="fc" id="L23">    this.droneService = new DroneService(droneRepository, ilpClient);</span>
+<span class="pc bpc" id="L24" title="1 of 2 branches missed.">    this.restrictedAreas = restrictedAreas != null ? restrictedAreas : List.of();</span>
+<span class="fc" id="L25">  }</span>
+
+  // ====================================================
+  // ===============   A* Main Method   =================
+  // ====================================================
+  public List&lt;Position&gt; findPath(Position start, Position goal) {
+<span class="fc" id="L31">    Map&lt;Position, Double&gt; gScore = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L32">    Map&lt;Position, Double&gt; fScore = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L33">    Map&lt;Position, Position&gt; cameFrom = new HashMap&lt;&gt;();</span>
+
+    /* The Position with the smaller f-score (g + h) has higher priority.
+    This tells the priority queue how to organise elements when the priority queue has
+    elements inserted or removed.
+     */
+<span class="fc" id="L39">    Comparator&lt;Position&gt; cmp =</span>
+<span class="fc" id="L40">        Comparator.comparingDouble(p -&gt; fScore.getOrDefault(p, Double.POSITIVE_INFINITY));</span>
+
+    // let Q be a priority queue, base it on the comparator
+<span class="fc" id="L43">    PriorityQueue&lt;Position&gt; openSet = new PriorityQueue&lt;&gt;(cmp);</span>
+    // these are the positions labelled as explored
+<span class="fc" id="L45">    Set&lt;Position&gt; closedSet = new HashSet&lt;&gt;(); // allNodes?</span>
+    // cost[source] := 0
+<span class="fc" id="L47">    gScore.put(start, 0.0);</span>
+    // Q.add_with_priority(source, 0)
+<span class="fc" id="L49">    openSet.add(start);</span>
+    // fscore[source] := heuristic(source)
+<span class="fc" id="L51">    fScore.put(start, heuristic(start, goal));</span>
+
+    // while Q is not empty do
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">    while (!openSet.isEmpty()) {</span>
+      // u := Q.extract_min()
+<span class="fc" id="L56">      Position current = openSet.poll();</span>
+
+      // if u is goal then
+<span class="fc bfc" id="L59" title="All 2 branches covered.">      if (droneService.calculateEuclideanDistance(new PositionsPair(current, goal))</span>
+          &lt;= DISTANCE_TOLERANCE) {
+        // return calculatePath(parent, goal)
+<span class="fc" id="L62">        return reconstructPath(cameFrom, current, goal);</span>
+      }
+
+      // if u is not labelled as explored.
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">      if (!closedSet.contains(current)) {</span>
+        // label u as explored
+<span class="fc" id="L68">        closedSet.add(current);</span>
+      }
+      // for all edges from u to v
+<span class="fc bfc" id="L71" title="All 2 branches covered.">      for (Position neighbor : generateValidNeighbors(current)) {</span>
+        //  if v is not labelled as explored.
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        if (closedSet.contains(neighbor)) continue;</span>
+        // new_cost = cost[u] + Graph.Edges(u,v)
+<span class="fc" id="L75">        double tentativeG = gScore.getOrDefault(current, Double.POSITIVE_INFINITY) + STEP_SIZE;</span>
+        // cost[v]
+<span class="fc" id="L77">        double existingG = gScore.getOrDefault(neighbor, Double.POSITIVE_INFINITY);</span>
+        // if new_cost &lt; cost[v] then
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (tentativeG &lt; existingG) {</span>
+          // parent[v] := u
+<span class="fc" id="L81">          cameFrom.put(neighbor, current);</span>
+          // cost[v] := new_cost
+<span class="fc" id="L83">          gScore.put(neighbor, tentativeG);</span>
+          // fscore[v] := new_cost + heuristic(v)
+<span class="fc" id="L85">          fScore.put(neighbor, tentativeG + heuristic(neighbor, goal));</span>
+          // Q. add_with_priority (v, fscore[v]) ==&gt; we store the fscore of the neighbour in the
+          // fScore hashMap
+<span class="fc" id="L88">          openSet.add(neighbor);</span>
+        }
+<span class="fc" id="L90">      }</span>
+<span class="fc" id="L91">    }</span>
+
+    // Path not found
+<span class="nc" id="L94">    return List.of();</span>
+  }
+
+  private List&lt;Position&gt; reconstructPath(
+      Map&lt;Position, Position&gt; cameFrom, Position finalNode, Position goal) {
+
+<span class="fc" id="L100">    List&lt;Position&gt; path = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L101">    Position curr = finalNode;</span>
+<span class="fc" id="L102">    path.add(curr);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">    while (cameFrom.containsKey(curr)) {</span>
+<span class="fc" id="L104">      curr = cameFrom.get(curr);</span>
+<span class="fc" id="L105">      path.add(curr);</span>
+    }
+<span class="fc" id="L107">    Collections.reverse(path);</span>
+<span class="fc" id="L108">    Position deliveryPoint = stepTowardGoal(finalNode, goal);</span>
+<span class="fc" id="L109">    path.add(deliveryPoint);</span>
+<span class="fc" id="L110">    path.add(deliveryPoint);</span>
+<span class="fc" id="L111">    return path;</span>
+  }
+
+  private Position nextPosition(Position p, double angleDegrees) {
+<span class="fc" id="L115">    Double angleRadians = Math.toRadians(angleDegrees);</span>
+<span class="fc" id="L116">    Double newLat = p.lat() + Math.sin(angleRadians) * STEP_SIZE;</span>
+<span class="fc" id="L117">    Double newLng = p.lng() + Math.cos(angleRadians) * STEP_SIZE;</span>
+<span class="fc" id="L118">    return new Position(newLat, newLng);</span>
+  }
+
+  private Position stepTowardGoal(Position finalNode, Position goal) {
+<span class="pc bpc" id="L122" title="1 of 2 branches missed.">    for (double angle : ALLOWED_ANGLES) {</span>
+<span class="fc" id="L123">      Position p = nextPosition(finalNode, angle);</span>
+<span class="fc" id="L124">      double distToGoal = droneService.calculateEuclideanDistance(new PositionsPair(p, goal));</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">      if (distToGoal &lt;= STEP_SIZE) {</span>
+<span class="fc" id="L126">        return p;</span>
+      }
+<span class="fc" id="L128">    }</span>
+<span class="nc" id="L129">    return nextPosition(finalNode, 0.0);</span>
+  }
+
+  private double heuristic(Position from, Position to) {
+<span class="fc" id="L133">    return droneService.calculateEuclideanDistance(new PositionsPair(from, to));</span>
+  }
+
+  private List&lt;Position&gt; generateValidNeighbors(Position current) {
+<span class="fc" id="L137">    List&lt;Position&gt; neighbors = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">    for (Double angle : ALLOWED_ANGLES) {</span>
+<span class="fc" id="L139">      Position next = nextPosition(current, angle);</span>
+<span class="fc" id="L140">      boolean illegal = false;</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">      for (RestrictedArea area : restrictedAreas) {</span>
+<span class="fc" id="L142">        List&lt;Position&gt; poly = area.vertices();</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        if (droneService.isPointInPolygon(next.lng(), next.lat(), poly)) {</span>
+<span class="fc" id="L144">          illegal = true;</span>
+<span class="fc" id="L145">          break;</span>
+        }
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        if (segmentIntersectsPolygon(current, next, poly)) {</span>
+<span class="fc" id="L148">          illegal = true;</span>
+<span class="fc" id="L149">          break;</span>
+        }
+<span class="fc" id="L151">      }</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">      if (!illegal) {</span>
+<span class="fc" id="L153">        neighbors.add(next);</span>
+      }
+<span class="fc" id="L155">    }</span>
+<span class="fc" id="L156">    return neighbors;</span>
+  }
+
+  private Position intersection(Position a1, Position a2, Position b1, Position b2) {
+<span class="fc" id="L160">    double a1x = a1.lng();</span>
+<span class="fc" id="L161">    double a1y = a1.lat();</span>
+<span class="fc" id="L162">    double a2x = a2.lng();</span>
+<span class="fc" id="L163">    double a2y = a2.lat();</span>
+<span class="fc" id="L164">    double b1x = b1.lng();</span>
+<span class="fc" id="L165">    double b1y = b1.lat();</span>
+<span class="fc" id="L166">    double b2x = b2.lng();</span>
+<span class="fc" id="L167">    double b2y = b2.lat();</span>
+
+    double alpha, beta;
+
+    try {
+<span class="fc" id="L172">      alpha =</span>
+          ((a1x - b1x) * (b1y - b2y) - (a1y - b1y) * (b1x - b2x))
+              / ((a1x - a2x) * (b1y - b2y) - (a1y - a2y) * (b1x - b2x));
+
+<span class="fc" id="L176">      beta =</span>
+          (-(a1x - a2x) * (a1y - b1y) + (a1x - b1x) * (a1y - a2y))
+              / ((a1x - a2x) * (b1y - b2y) - (a1y - a2y) * (b1x - b2x));
+<span class="nc" id="L179">    } catch (Exception e) {</span>
+<span class="nc" id="L180">      return null;</span>
+<span class="fc" id="L181">    }</span>
+
+<span class="fc bfc" id="L183" title="All 8 branches covered.">    if (alpha &lt; 0 || alpha &gt; 1 || beta &lt; 0 || beta &gt; 1) return null;</span>
+
+<span class="fc" id="L185">    double x = b1x + beta * (b2x - b1x);</span>
+<span class="fc" id="L186">    double y = b1y + beta * (b2y - b1y);</span>
+
+<span class="fc" id="L188">    return new Position(y, x);</span>
+  }
+
+  private boolean segmentIntersectsPolygon(Position a1, Position a2, List&lt;Position&gt; polygon) {
+<span class="fc" id="L192">    int n = polygon.size();</span>
+
+<span class="fc bfc" id="L194" title="All 2 branches covered.">    for (int i = 0; i &lt; n - 1; i++) {</span>
+<span class="fc" id="L195">      Position b1 = polygon.get(i);</span>
+<span class="fc" id="L196">      Position b2 = polygon.get(i + 1);</span>
+
+<span class="fc bfc" id="L198" title="All 2 branches covered.">      if (intersection(a1, a2, b1, b2) != null) return true;</span>
+    }
+
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">    return intersection(a1, a2, polygon.get(n - 1), polygon.getFirst()) != null;</span>
+  }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IlpStartupValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">IlpTutorial1</a> &gt; <a href="index.source.html" class="el_package">uk.ac.ed.acp.cw2.web.outbound</a> &gt; <span class="el_source">IlpStartupValidator.java</span></div><h1>IlpStartupValidator.java</h1><pre class="source lang-java linenums">package uk.ac.ed.acp.cw2.web.outbound;
+
+import jakarta.annotation.PostConstruct;
+import java.util.List;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesEndpoint.Drone;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesForServicePointsEndpoint.DronesForServicePoints;
+import uk.ac.ed.acp.cw2.web.outbound.records.RestrictedAreasEndpoint.RestrictedArea;
+import uk.ac.ed.acp.cw2.web.outbound.records.ServicePointsEndpoint.ServicePoints;
+
+@Component
+@ConditionalOnProperty(name = &quot;ilp.startup-validation.enabled&quot;, havingValue = &quot;true&quot;, matchIfMissing = true)
+public class IlpStartupValidator {
+
+    private IlpClient ilpClient;
+
+<span class="fc" id="L19">    public IlpStartupValidator(IlpClient ilpClient) {</span>
+<span class="fc" id="L20">        this.ilpClient = ilpClient;</span>
+<span class="fc" id="L21">    }</span>
+
+    @PostConstruct
+    void validateIlpDataPresent() {
+        // Any exception here will FAIL context refresh =&gt; app &quot;stops&quot;
+<span class="fc" id="L26">        List&lt;Drone&gt; drones = ilpClient.fetchDrones();</span>
+<span class="fc" id="L27">        List&lt;ServicePoints&gt; sps = ilpClient.fetchServicePoints();</span>
+<span class="fc" id="L28">        List&lt;DronesForServicePoints&gt; dfsps = ilpClient.fetchDronesForServicePoints();</span>
+<span class="fc" id="L29">        List&lt;RestrictedArea&gt; nfz = ilpClient.fetchRestrictedAreas();</span>
+
+<span class="pc bpc" id="L31" title="1 of 4 branches missed.">        if (drones == null || drones.isEmpty()) throw new IllegalStateException(&quot;ILP returned no drones&quot;);</span>
+<span class="pc bpc" id="L32" title="2 of 4 branches missed.">        if (sps == null || sps.isEmpty()) throw new IllegalStateException(&quot;ILP returned no service points&quot;);</span>
+<span class="pc bpc" id="L33" title="2 of 4 branches missed.">        if (dfsps == null || dfsps.isEmpty()) throw new IllegalStateException(&quot;ILP returned no drones-for-service-points&quot;);</span>
+<span class="pc bpc" id="L34" title="2 of 4 branches missed.">        if (nfz == null || nfz.isEmpty()) throw new IllegalStateException(&quot;ILP returned no restricted areas&quot;);</span>
+<span class="fc" id="L35">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: IlpTutorial_1
+
+info:
+  app:
+    name: ILP REST Service
+    description: Simple ILP Rest Service
+    version: 0.0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: info, health, env, metrics, prometheus
+  info:
+    env:
+      enabled: true
+  metrics:
+    enable:
+      jvm: false
+      process: false
+      system: false
+      tomcat: false
+      executor: false
+      http: false
+      jdbc: false
+      hikaricp: false
+      logback: false
+      stat: true
+      custom: true
+      application: false
+      disk: false
+    observations:
+      enable:
+        all: true
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+    metrics:
+      tags:
+        application: $(spring.application.name)
+
+server:
+  port: 8080
+
+ilp:
+  endpoint: "https://ilp-rest-2025-bvh6e9hschfagrgy.ukwest-01.azurewebsites.net/"
+  app:
+    base-url: "http://localhost:8090"

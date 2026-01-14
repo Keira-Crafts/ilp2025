@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IlpClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">IlpTutorial1</a> &gt; <a href="index.source.html" class="el_package">uk.ac.ed.acp.cw2.web.outbound</a> &gt; <span class="el_source">IlpClient.java</span></div><h1>IlpClient.java</h1><pre class="source lang-java linenums">package uk.ac.ed.acp.cw2.web.outbound;
+
+import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesEndpoint.Drone;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesForServicePointsEndpoint.DronesForServicePoints;
+import uk.ac.ed.acp.cw2.web.outbound.records.RestrictedAreasEndpoint.RestrictedArea;
+import uk.ac.ed.acp.cw2.web.outbound.records.ServicePointsEndpoint.ServicePoints;
+
+@Service
+public class IlpClient {
+
+  private final WebClient webClient;
+
+<span class="nc" id="L17">  public IlpClient(@Qualifier(&quot;ilpWebClient&quot;) WebClient webClient) {</span>
+<span class="nc" id="L18">    this.webClient = webClient;</span>
+<span class="nc" id="L19">  }</span>
+
+  public List&lt;Drone&gt; fetchDrones() {
+<span class="nc" id="L22">    return webClient.get().uri(&quot;/drones&quot;).retrieve().bodyToFlux(Drone.class).collectList().block();</span>
+  }
+
+  public List&lt;DronesForServicePoints&gt; fetchDronesForServicePoints() {
+<span class="nc" id="L26">    return webClient</span>
+<span class="nc" id="L27">        .get()</span>
+<span class="nc" id="L28">        .uri(&quot;/drones-for-service-points&quot;)</span>
+<span class="nc" id="L29">        .retrieve()</span>
+<span class="nc" id="L30">        .bodyToFlux(DronesForServicePoints.class)</span>
+<span class="nc" id="L31">        .collectList()</span>
+<span class="nc" id="L32">        .block();</span>
+  }
+
+  public List&lt;RestrictedArea&gt; fetchRestrictedAreas() {
+<span class="nc" id="L36">    return webClient</span>
+<span class="nc" id="L37">        .get()</span>
+<span class="nc" id="L38">        .uri(&quot;/restricted-areas&quot;)</span>
+<span class="nc" id="L39">        .retrieve()</span>
+<span class="nc" id="L40">        .bodyToFlux(RestrictedArea.class)</span>
+<span class="nc" id="L41">        .collectList()</span>
+<span class="nc" id="L42">        .block();</span>
+  }
+
+  public List&lt;ServicePoints&gt; fetchServicePoints() {
+<span class="nc" id="L46">    return webClient</span>
+<span class="nc" id="L47">        .get()</span>
+<span class="nc" id="L48">        .uri(&quot;/service-points&quot;)</span>
+<span class="nc" id="L49">        .retrieve()</span>
+<span class="nc" id="L50">        .bodyToFlux(ServicePoints.class)</span>
+<span class="nc" id="L51">        .collectList()</span>
+<span class="nc" id="L52">        .block();</span>
+  }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DroneControllerAdvice.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">IlpTutorial1</a> &gt; <a href="index.source.html" class="el_package">uk.ac.ed.acp.cw2.web.inbound</a> &gt; <span class="el_source">DroneControllerAdvice.java</span></div><h1>DroneControllerAdvice.java</h1><pre class="source lang-java linenums">package uk.ac.ed.acp.cw2.web.inbound;
+
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import uk.ac.ed.acp.cw2.domain.exceptions.PolygonIsInvalidException;
+import uk.ac.ed.acp.cw2.domain.exceptions.StrictDoubleException;
+
+// teh advice class defining how to handle exceptions
+@RestControllerAdvice
+<span class="fc" id="L16">public class DroneControllerAdvice {</span>
+
+  @ExceptionHandler(PolygonIsInvalidException.class)
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  String regionIsNotEnclosedHandler(PolygonIsInvalidException ex) {
+<span class="nc" id="L21">    return ex.getMessage();</span>
+  }
+
+  @ExceptionHandler(StrictDoubleException.class)
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  String strictDoubleHandler(StrictDoubleException ex) {
+<span class="nc" id="L27">    return ex.getMessage();</span>
+  }
+
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  public Map&lt;String, String&gt; handlePositionValidationException(MethodArgumentNotValidException ex) {
+<span class="nc" id="L33">    var errors = new HashMap&lt;String, String&gt;();</span>
+<span class="nc" id="L34">    ex.getBindingResult()</span>
+<span class="nc" id="L35">        .getAllErrors()</span>
+<span class="nc" id="L36">        .forEach(</span>
+            (error) -&gt; {
+<span class="nc" id="L38">              String fieldName = ((FieldError) error).getField();</span>
+<span class="nc" id="L39">              String errorMessage = error.getDefaultMessage();</span>
+<span class="nc" id="L40">              errors.put(fieldName, errorMessage);</span>
+<span class="nc" id="L41">            });</span>
+<span class="nc" id="L42">    return errors;</span>
+  }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

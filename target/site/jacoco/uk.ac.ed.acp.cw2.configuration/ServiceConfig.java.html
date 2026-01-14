@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ServiceConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">IlpTutorial1</a> &gt; <a href="index.source.html" class="el_package">uk.ac.ed.acp.cw2.configuration</a> &gt; <span class="el_source">ServiceConfig.java</span></div><h1>ServiceConfig.java</h1><pre class="source lang-java linenums">package uk.ac.ed.acp.cw2.configuration;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.web.reactive.function.client.WebClient;
+
+/*
+This class acts as the application's configuration bridge.
+It abstracts away where configuration values come from
+(environment variables, application.yml, or defaults)
+and exposes them as Spring beans.
+
+Other components can simply inject these beans and access
+configuration values in a consistent, centralized way.
+*/
+
+@Configuration
+@EnableScheduling
+public class ServiceConfig {
+  private final Environment environment;
+
+<span class="fc" id="L24">  public ServiceConfig(Environment environment) {</span>
+<span class="fc" id="L25">    this.environment = environment;</span>
+<span class="fc" id="L26">  }</span>
+
+  @Bean
+  public WebClient webClient(Environment environment) {
+<span class="fc" id="L30">    String baseUrl =</span>
+<span class="fc" id="L31">        environment.getProperty(</span>
+            &quot;app.base-url&quot;, &quot;http://localhost:8080&quot; // fallback if config is missing
+            );
+
+<span class="fc" id="L35">    return WebClient.builder().baseUrl(baseUrl).build();</span>
+  }
+
+  @Bean
+  public String ilpEndpoint() {
+    // Check environment variable first
+<span class="fc" id="L41">    String fromEnv = environment.getProperty(&quot;ILP_ENDPOINT&quot;);</span>
+<span class="fc bfc" id="L42" title="All 4 branches covered.">    if (fromEnv != null &amp;&amp; !fromEnv.isBlank()) {</span>
+<span class="fc" id="L43">      System.out.println(&quot;ENV ilp endpoint is: &quot; + fromEnv);</span>
+<span class="fc" id="L44">      return fromEnv;</span>
+    }
+
+    // Fallback to application.yml property
+<span class="fc" id="L48">    return environment.getProperty(</span>
+        &quot;ilp.endpoint&quot;, &quot;https://ilp-rest-2025-bvh6e9hschfagrgy.ukwest-01.azurewebsites.net/&quot;);
+  }
+
+  @Bean(name = &quot;ilpWebClient&quot;)
+  public WebClient ilpWebClient(String ilpEndpoint) {
+<span class="fc" id="L54">    return WebClient.builder().baseUrl(ilpEndpoint).build();</span>
+  }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

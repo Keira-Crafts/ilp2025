@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DroneService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">IlpTutorial1</a> &gt; <a href="index.source.html" class="el_package">uk.ac.ed.acp.cw2.domain.droneService</a> &gt; <span class="el_source">DroneService.java</span></div><h1>DroneService.java</h1><pre class="source lang-java linenums">package uk.ac.ed.acp.cw2.domain.droneService;
+
+import java.time.LocalTime;
+import java.util.*;
+import lombok.Getter;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import uk.ac.ed.acp.cw2.domain.DroneRepository;
+import uk.ac.ed.acp.cw2.domain.exceptions.PolygonIsInvalidException;
+import uk.ac.ed.acp.cw2.domain.records.*;
+import uk.ac.ed.acp.cw2.domain.records.pathAlgorithmRecords.CalcDeliveryPathResponse;
+import uk.ac.ed.acp.cw2.domain.records.pathAlgorithmRecords.DeliveryPath;
+import uk.ac.ed.acp.cw2.domain.records.pathAlgorithmRecords.DronePath;
+import uk.ac.ed.acp.cw2.web.outbound.IlpClient;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesEndpoint.Capability;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesEndpoint.Drone;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesForServicePointsEndpoint.Availability;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesForServicePointsEndpoint.Drones;
+import uk.ac.ed.acp.cw2.web.outbound.records.DronesForServicePointsEndpoint.DronesForServicePoints;
+import uk.ac.ed.acp.cw2.web.outbound.records.ServicePointsEndpoint.ServicePoints;
+
+@Service
+public class DroneService {
+  private final IlpClient ilpClient;
+  @Getter private final DroneRepository droneRepository;
+  private static final double R = 6371000.0; // Earth radius in meters
+  private static final double DISTANCE = 1.0; // default step in meters
+  private static final double ANGULAR_DISTANCE = DISTANCE / R;
+<span class="fc" id="L30">  private static final Double ROUNDING_TOLERANCE = 1e-5;</span>
+  private static final double STEP_SIZE = 0.00015;
+
+<span class="fc" id="L33">  public DroneService(DroneRepository droneRepository, IlpClient ilpClient) {</span>
+<span class="fc" id="L34">    this.droneRepository = droneRepository;</span>
+<span class="fc" id="L35">    this.ilpClient = ilpClient;</span>
+<span class="fc" id="L36">  }</span>
+
+  public double getAngularDistance() {
+<span class="nc" id="L39">    return ANGULAR_DISTANCE;</span>
+  }
+
+  public List&lt;Drone&gt; listAvailableDrones(List&lt;MedDispatchRec&gt; dispatches) {
+<span class="nc bnc" id="L43" title="All 2 branches missed.">    if (dispatches.isEmpty()) return List.of();</span>
+<span class="nc" id="L44">    List&lt;String&gt; droneIDs =</span>
+<span class="nc" id="L45">        filterDronesBasedOnTimeAndDate(dispatches, ilpClient.fetchDronesForServicePoints());</span>
+<span class="nc bnc" id="L46" title="All 2 branches missed.">    if (droneIDs.isEmpty()) {</span>
+<span class="nc" id="L47">      return List.of();</span>
+    }
+
+<span class="nc" id="L50">    DroneFilter filter = buildDroneFilter(dispatches, droneIDs);</span>
+<span class="nc" id="L51">    List&lt;Drone&gt; dronesBasedOnReqs = filterDronesBasedOnReqs(filter, ilpClient.fetchDrones());</span>
+<span class="nc bnc" id="L52" title="All 2 branches missed.">    if (dronesBasedOnReqs.isEmpty()) {</span>
+<span class="nc" id="L53">      return List.of();</span>
+    }
+<span class="nc" id="L55">    return dronesBasedOnReqs;</span>
+  }
+
+  public List&lt;Drone&gt; listAvailableDrones(
+      List&lt;MedDispatchRec&gt; perm, List&lt;Double&gt; maxCosts, int moves, DronesForServicePoints spa) {
+<span class="fc" id="L60">    List&lt;String&gt; droneIDs = filterDronesBasedOnTimeAndDate(perm, List.of(spa));</span>
+<span class="fc" id="L61">    List&lt;Drone&gt; drones = ilpClient.fetchDrones();</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">    if (droneIDs.isEmpty()) {</span>
+<span class="nc" id="L63">      return List.of();</span>
+    }
+<span class="fc" id="L65">    DroneFilter filter = buildDroneFilter(perm, droneIDs);</span>
+<span class="fc" id="L66">    DroneFilter newFilter =</span>
+        new DroneFilter(
+<span class="fc" id="L68">            filter.ids(),</span>
+<span class="fc" id="L69">            filter.heating(),</span>
+<span class="fc" id="L70">            filter.cooling(),</span>
+<span class="fc" id="L71">            filter.minCapacity(),</span>
+            maxCosts,
+<span class="fc" id="L73">            filter.deliveryCoordinates());</span>
+<span class="fc" id="L74">    List&lt;Drone&gt; droneIDsBasedOnReqs = filterDronesBasedOnReqs(newFilter, drones, moves);</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">    if (droneIDsBasedOnReqs.isEmpty()) {</span>
+<span class="nc" id="L76">      return List.of();</span>
+    }
+<span class="fc" id="L78">    return droneIDsBasedOnReqs;</span>
+  }
+
+  protected List&lt;Drone&gt; filterDronesBasedOnReqs(
+      DroneFilter filter, List&lt;Drone&gt; drones, int movesForThisPlan) {
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">    if (filter.ids().isEmpty()) {</span>
+<span class="nc" id="L84">      return List.of();</span>
+    }
+<span class="fc" id="L86">    int numOrders = filter.maxCosts().size();</span>
+<span class="fc" id="L87">    return drones.stream()</span>
+<span class="fc" id="L88">        .filter(drone -&gt; filter.ids().contains(drone.id()))</span>
+<span class="pc bpc" id="L89" title="3 of 4 branches missed.">        .filter(drone -&gt; (!filter.heating() || filter.heating() == drone.capability().heating()))</span>
+<span class="pc bpc" id="L90" title="3 of 4 branches missed.">        .filter(drone -&gt; (!filter.cooling() || filter.cooling() == drone.capability().cooling()))</span>
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        .filter(drone -&gt; drone.capability().capacity() &gt;= filter.minCapacity())</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        .filter(drone -&gt; (movesForThisPlan &lt;= drone.capability().maxMoves()))</span>
+<span class="fc" id="L93">        .filter(</span>
+            drone -&gt; {
+<span class="fc" id="L95">              Capability cap = drone.capability();</span>
+              // Simplification. we will split the cost of the plan across all the orders equally
+<span class="fc" id="L97">              double droneCostPerOrder =</span>
+<span class="fc" id="L98">                  (movesForThisPlan * cap.costPerMove() + cap.costInitial() + cap.costFinal())</span>
+                      / numOrders;
+<span class="fc" id="L100">              return filter.maxCosts().stream()</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">                  .allMatch(orderMaxCost -&gt; (droneCostPerOrder &lt;= orderMaxCost));</span>
+            })
+<span class="fc" id="L103">        .toList();</span>
+  }
+
+  protected List&lt;String&gt; filterDronesBasedOnTimeAndDate(
+      List&lt;MedDispatchRec&gt; dispatches,
+      List&lt;DronesForServicePoints&gt; servicePointsDroneAvailabilities) {
+<span class="fc" id="L109">    var orderDates =</span>
+<span class="fc" id="L110">        dispatches.stream().map(MedDispatchRec::requestedAtDate).filter(Objects::nonNull).toList();</span>
+<span class="fc" id="L111">    var orderTimes =</span>
+<span class="fc" id="L112">        dispatches.stream().map(MedDispatchRec::requestedAtTime).filter(Objects::nonNull).toList();</span>
+
+<span class="fc" id="L114">    return servicePointsDroneAvailabilities.stream()</span>
+<span class="fc" id="L115">        .map(DronesForServicePoints::drones)</span>
+<span class="fc" id="L116">        .flatMap(List::stream)</span>
+<span class="fc" id="L117">        .filter(</span>
+            drone -&gt; {
+<span class="fc" id="L119">              List&lt;Availability&gt; droneAvailabilities = drone.availability();</span>
+              // --- First filter through only dates (compare by day of week)
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">              if (!orderDates.isEmpty()) {</span>
+<span class="nc" id="L122">                return orderDates.stream()</span>
+<span class="nc" id="L123">                    .allMatch(</span>
+                        date -&gt;
+<span class="nc" id="L125">                            droneAvailabilities.stream()</span>
+<span class="nc" id="L126">                                .anyMatch(</span>
+                                    a -&gt;
+<span class="nc" id="L128">                                        a.dayOfWeek()</span>
+<span class="nc" id="L129">                                            .equalsIgnoreCase(date.getDayOfWeek().name())));</span>
+              }
+              // --- Then filter through only times (compare by time range)
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">              if (!orderTimes.isEmpty()) {</span>
+<span class="nc" id="L133">                return orderTimes.stream()</span>
+<span class="nc" id="L134">                    .allMatch(</span>
+                        time -&gt;
+<span class="nc" id="L136">                            droneAvailabilities.stream()</span>
+<span class="nc" id="L137">                                .anyMatch(</span>
+                                    a -&gt; {
+<span class="nc" id="L139">                                      LocalTime from = LocalTime.parse(a.from());</span>
+<span class="nc" id="L140">                                      LocalTime until = LocalTime.parse(a.until());</span>
+<span class="nc bnc" id="L141" title="All 4 branches missed.">                                      return !time.isBefore(from) &amp;&amp; !time.isAfter(until);</span>
+                                    }));
+              }
+
+              // --- CASE 3: no time or date specified (accept all)
+<span class="fc" id="L146">              return true;</span>
+            })
+<span class="fc" id="L148">        .map(Drones::id)</span>
+<span class="fc" id="L149">        .toList();</span>
+  }
+
+  public int getMoveCountEstimate(String droneID, DroneFilter filter) {
+<span class="nc" id="L153">    Position positionOfServicePoint = getServicePointPositionForDrone(droneID);</span>
+<span class="nc" id="L154">    List&lt;Position&gt; travelPath = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L155">    travelPath.add(positionOfServicePoint);</span>
+<span class="nc" id="L156">    travelPath.addAll(filter.deliveryCoordinates());</span>
+<span class="nc" id="L157">    travelPath.add(positionOfServicePoint);</span>
+<span class="nc" id="L158">    return countSteps(travelPath);</span>
+  }
+
+  protected List&lt;Drone&gt; filterDronesBasedOnReqs(DroneFilter filter, List&lt;Drone&gt; drones) {
+<span class="nc bnc" id="L162" title="All 2 branches missed.">    if (filter.ids().isEmpty()) {</span>
+<span class="nc" id="L163">      return List.of();</span>
+    }
+<span class="nc" id="L165">    int numOrders = filter.maxCosts().size();</span>
+<span class="nc" id="L166">    return drones.stream()</span>
+<span class="nc" id="L167">        .filter(drone -&gt; filter.ids().contains(drone.id()))</span>
+<span class="nc bnc" id="L168" title="All 4 branches missed.">        .filter(drone -&gt; (!filter.heating() || filter.heating() == drone.capability().heating()))</span>
+<span class="nc bnc" id="L169" title="All 4 branches missed.">        .filter(drone -&gt; (!filter.cooling() || filter.cooling() == drone.capability().cooling()))</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">        .filter(drone -&gt; drone.capability().capacity() &gt;= filter.minCapacity())</span>
+<span class="nc" id="L171">        .filter(</span>
+            drone -&gt; {
+<span class="nc" id="L173">              int moveCountEstimate = getMoveCountEstimate(drone.id(), filter);</span>
+<span class="nc" id="L174">              System.out.println(&quot;this is the move count estimate &quot; + moveCountEstimate);</span>
+
+<span class="nc" id="L176">              Capability cap = drone.capability();</span>
+
+              // 1) movement constraint
+<span class="nc bnc" id="L179" title="All 2 branches missed.">              if (moveCountEstimate &gt; cap.maxMoves()) {</span>
+<span class="nc" id="L180">                return false;</span>
+              }
+
+              // 2) cost constraint
+<span class="nc" id="L184">              double droneCostPerOrder =</span>
+<span class="nc" id="L185">                  (moveCountEstimate * cap.costPerMove() + cap.costInitial() + cap.costFinal())</span>
+                      / numOrders;
+
+<span class="nc bnc" id="L188" title="All 2 branches missed.">              return filter.maxCosts().stream().allMatch(maxCost -&gt; droneCostPerOrder &lt;= maxCost);</span>
+            })
+<span class="nc" id="L190">        .toList();</span>
+  }
+
+  public static int countSteps(List&lt;Position&gt; points) {
+    // estimating the path moves by asking the question: how many steps are there in the straight
+    // lines between each pair of coordinates.
+    // of course there is the assumption that the certain permutation of the dispatches is a valid
+    // path which might not be the case.
+    // this is a silly assumption but it's what we've got at the moment.
+    // it's silly because this permutation might not work and might be much shorter (don't know how
+    // much) than the permuation that would actually work.
+<span class="nc bnc" id="L201" title="All 4 branches missed.">    if (points == null || points.size() &lt; 2) return 0;</span>
+
+<span class="nc" id="L203">    int totalSteps = 0;</span>
+
+<span class="nc bnc" id="L205" title="All 2 branches missed.">    for (int i = 0; i &lt; points.size() - 1; i++) {</span>
+<span class="nc" id="L206">      Position a = points.get(i);</span>
+<span class="nc" id="L207">      Position b = points.get(i + 1);</span>
+
+<span class="nc" id="L209">      double dLat = Math.abs(b.lat() - a.lat());</span>
+<span class="nc" id="L210">      double dLng = Math.abs(b.lng() - a.lng());</span>
+
+      // how many increments needed for this segment
+<span class="nc" id="L213">      int steps = (int) Math.ceil(Math.max(dLat, dLng) / STEP_SIZE);</span>
+
+<span class="nc" id="L215">      totalSteps += steps;</span>
+    }
+
+<span class="nc" id="L218">    return totalSteps;</span>
+  }
+
+  public Drone getDroneWithID(String id) throws ResponseStatusException {
+<span class="fc" id="L222">    List&lt;Drone&gt; drones = ilpClient.fetchDrones();</span>
+<span class="fc" id="L223">    return drones.stream()</span>
+<span class="fc" id="L224">        .filter(drone -&gt; drone.id().equals(id))</span>
+<span class="fc" id="L225">        .findAny()</span>
+<span class="pc" id="L226">        .orElseThrow(() -&gt; new ResponseStatusException(HttpStatus.NOT_FOUND, &quot;Item not found&quot;));</span>
+  }
+
+  public Position getServicePointPositionForDrone(String droneId) {
+
+    // 1. Get the service point ID for this drone
+<span class="nc" id="L232">    Integer servicePointId =</span>
+<span class="nc" id="L233">        ilpClient.fetchDronesForServicePoints().stream()</span>
+<span class="nc" id="L234">            .filter(sp -&gt; sp.drones().stream().anyMatch(d -&gt; d.id().equals(droneId)))</span>
+<span class="nc" id="L235">            .findFirst()</span>
+<span class="nc" id="L236">            .map(DronesForServicePoints::servicePointId)</span>
+<span class="nc" id="L237">            .orElse(null);</span>
+
+    // 2. Fetch the service point position
+<span class="nc" id="L240">    return ilpClient.fetchServicePoints().stream()</span>
+<span class="nc" id="L241">        .filter(sp -&gt; sp.id().equals(servicePointId))</span>
+<span class="nc" id="L242">        .findFirst()</span>
+<span class="nc" id="L243">        .map(ServicePoints::location)</span>
+<span class="nc" id="L244">        .orElse(null);</span>
+  }
+
+  protected DroneFilter buildDroneFilter(List&lt;MedDispatchRec&gt; dispatches, List&lt;String&gt; droneIDs) {
+<span class="fc" id="L248">    boolean needsCooling = false;</span>
+<span class="fc" id="L249">    boolean needsHeating = false;</span>
+<span class="fc" id="L250">    double totalCapacity = 0.0;</span>
+<span class="fc" id="L251">    List&lt;Double&gt; maxCosts = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L252">    List&lt;Position&gt; deliveryCoordinates = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">    for (MedDispatchRec rec : dispatches) {</span>
+<span class="fc" id="L254">      requirements req = rec.requirements();</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">      if (req.cooling()) {</span>
+<span class="nc" id="L256">        needsCooling = true;</span>
+      }
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">      if (req.heating()) {</span>
+<span class="nc" id="L259">        needsHeating = true;</span>
+      }
+<span class="fc" id="L261">      totalCapacity += req.capacity();</span>
+<span class="fc" id="L262">      maxCosts.add(req.maxCost());</span>
+<span class="fc" id="L263">      deliveryCoordinates.add(rec.delivery());</span>
+<span class="fc" id="L264">    }</span>
+
+<span class="fc" id="L266">    return new DroneFilter(</span>
+<span class="fc" id="L267">        droneIDs, needsHeating, needsCooling, totalCapacity, maxCosts, deliveryCoordinates);</span>
+  }
+
+  public double calculateEuclideanDistance(PositionsPair positions) {
+<span class="fc" id="L271">    double differenceInLng = positions.position1().lng() - positions.position2().lng();</span>
+<span class="fc" id="L272">    double differenceInLat = positions.position1().lat() - positions.position2().lat();</span>
+<span class="fc" id="L273">    return Math.sqrt(differenceInLng * differenceInLng + differenceInLat * differenceInLat);</span>
+  }
+
+  private boolean closingVertexExists(List&lt;Position&gt; vertices) {
+<span class="fc" id="L277">    Position first = vertices.getFirst();</span>
+<span class="fc" id="L278">    Position last = vertices.getLast();</span>
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">    return Math.abs(first.lat() - last.lat()) &lt; ROUNDING_TOLERANCE</span>
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">        &amp;&amp; Math.abs(first.lng() - last.lng()) &lt; ROUNDING_TOLERANCE;</span>
+  }
+
+  protected boolean hasAtLeastThreeUniqueVertices(List&lt;Position&gt; vertices)
+      throws PolygonIsInvalidException {
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">    if (vertices == null) {</span>
+<span class="nc" id="L286">      throw new PolygonIsInvalidException();</span>
+    }
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">    if (vertices.size() &lt; 3) {</span>
+<span class="nc" id="L289">      return false;</span>
+    }
+
+<span class="fc" id="L292">    Set&lt;String&gt; uniqueVertices = new HashSet&lt;&gt;();</span>
+
+<span class="fc bfc" id="L294" title="All 2 branches covered.">    for (Position p : vertices) {</span>
+<span class="fc" id="L295">      double roundedLat = p.lat();</span>
+<span class="fc" id="L296">      double roundedLng = p.lng();</span>
+<span class="fc" id="L297">      uniqueVertices.add(roundedLat + &quot;,&quot; + roundedLng);</span>
+<span class="fc" id="L298">    }</span>
+
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">    return uniqueVertices.size() &gt;= 3;</span>
+  }
+
+  public boolean isPointInPolygon(double x, double y, List&lt;Position&gt; vertices)
+      throws PolygonIsInvalidException {
+<span class="pc bpc" id="L305" title="2 of 4 branches missed.">    if (!hasAtLeastThreeUniqueVertices(vertices) || !closingVertexExists(vertices)) {</span>
+<span class="nc" id="L306">      throw new PolygonIsInvalidException();</span>
+    }
+<span class="fc bfc" id="L308" title="All 2 branches covered.">    for (Position v : vertices) {</span>
+<span class="pc bpc" id="L309" title="3 of 4 branches missed.">      if (Math.abs(v.lat() - y) &lt; 1e-10 &amp;&amp; Math.abs(v.lng() - x) &lt; 1e-10) {</span>
+<span class="nc" id="L310">        return true;</span>
+      }
+<span class="fc" id="L312">    }</span>
+<span class="fc" id="L313">    boolean inside = false;</span>
+<span class="fc bfc" id="L314" title="All 2 branches covered.">    for (int i = 0, j = vertices.size() - 1; i &lt; vertices.size(); j = i++) {</span>
+<span class="fc" id="L315">      double xi = vertices.get(i).lng(), yi = vertices.get(i).lat();</span>
+<span class="fc" id="L316">      double xj = vertices.get(j).lng(), yj = vertices.get(j).lat();</span>
+
+<span class="fc bfc" id="L318" title="All 8 branches covered.">      if (((yi &gt; y) != (yj &gt; y)) &amp;&amp; (x &lt; (xj - xi) * (y - yi) / (yj - yi) + xi)) {</span>
+<span class="fc bfc" id="L319" title="All 2 branches covered.">        inside = !inside;</span>
+      }
+    }
+<span class="fc" id="L322">    return inside;</span>
+  }
+
+  public Position moveToNextPosition(Double latRad, Double lngRad, Double bearingRad) {
+<span class="nc" id="L326">    double newLatRad =</span>
+<span class="nc" id="L327">        Math.asin(</span>
+<span class="nc" id="L328">            Math.sin(latRad) * Math.cos(getAngularDistance())</span>
+<span class="nc" id="L329">                + Math.cos(latRad) * Math.sin(getAngularDistance()) * Math.cos(bearingRad));</span>
+
+<span class="nc" id="L331">    double newLngRad =</span>
+<span class="nc" id="L332">        lngRad</span>
+<span class="nc" id="L333">            + Math.atan2(</span>
+<span class="nc" id="L334">                Math.sin(bearingRad) * Math.sin(getAngularDistance()) * Math.cos(latRad),</span>
+<span class="nc" id="L335">                Math.cos(getAngularDistance()) - Math.sin(latRad) * Math.sin(newLatRad));</span>
+
+    // normalize longitude to [-π, π]
+<span class="nc" id="L338">    newLngRad = (newLngRad + Math.PI * 3) % (Math.PI * 2) - Math.PI;</span>
+
+<span class="nc" id="L340">    return new Position(Math.toDegrees(newLatRad), Math.toDegrees(newLngRad));</span>
+  }
+
+  public Map&lt;String, Object&gt; findGeoJsonInformation(CalcDeliveryPathResponse response) {
+    // Extract that one drone’s full coordinate sequence
+<span class="fc bfc" id="L345" title="All 2 branches covered.">    if (response.dronePaths().size() != 1) {</span>
+<span class="fc" id="L346">      throw new IllegalStateException(</span>
+          &quot;Input did not result in a single-drone delivery path as required.&quot;);
+    }
+<span class="fc" id="L349">    DronePath dronePath = response.dronePaths().getFirst();</span>
+<span class="fc" id="L350">    List&lt;Position&gt; coords = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">    for (DeliveryPath dp : dronePath.deliveries()) {</span>
+<span class="fc" id="L352">      coords.addAll(dp.flightPath());</span>
+<span class="fc" id="L353">    }</span>
+    // Build GeoJSON LineString: list of [lng, lat] arrays
+<span class="fc" id="L355">    List&lt;List&lt;Double&gt;&gt; geoCoords =</span>
+<span class="fc" id="L356">        coords.stream().map(p -&gt; Arrays.asList(p.lng(), p.lat())).toList();</span>
+    // Return a valid GeoJSON object
+<span class="fc" id="L358">    return Map.of(&quot;type&quot;, &quot;LineString&quot;, &quot;coordinates&quot;, geoCoords);</span>
+  }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>
